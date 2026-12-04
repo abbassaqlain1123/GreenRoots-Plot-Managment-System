@@ -1,0 +1,228 @@
+"""
+models.py
+The main classes (objects) of the GreenRoots Allotment System.
+
+Day 1: Person, SiteManager, PlotHolder (Standard / Concessionary),
+       Plot and AllotmentSite.
+"""
+
+from enum import Enum
+
+from exceptions import NotFoundError, ValidationError
+from validation import check_text, check_phone, check_email, check_positive_number
+
+
+class PlotStatus(Enum):
+    """The two states a plot can be in."""
+    VACANT = "Vacant"
+    OCCUPIED = "Occupied"
+
+
+# ------------------------------------------------------------------
+# People
+# ------------------------------------------------------------------
+
+class Person:
+    """Base class for every person in the system.
+
+    The data is kept in 'private' attributes (starting with _) and is
+    changed through properties, so every new value is checked first.
+    """
+
+    def __init__(self, person_id, name, phone, email):
+        self.person_id = person_id
+        self.name = name          # these three lines use the setters below
+        self.phone = phone
+        self.email = email
+
+    @property
+    def name(self):
+        return self._name
+
+    @name.setter
+    def name(self, value):
+        self._name = check_text(value, "Name")
+
+    @property
+    def phone(self):
+        return self._phone
+
+    @phone.setter
+    def phone(self, value):
+        self._phone = check_phone(value)
+
+    @property
+    def email(self):
+        return self._email
+
+    @email.setter
+    def email(self, value):
+        self._email = check_email(value)
+
+
+class SiteManager(Person):
+    """The person who looks after one allotment site."""
+
+    def __str__(self):
+        return f"{self.name} ({self.phone}, {self.email})"
+
+
+class PlotHolder(Person):
+    """Parent class for all plot holders.
+
+    Do not create a PlotHolder directly. Use StandardMember or
+    ConcessionaryMember. Each child class must define get_member_type().
+    """
+
+    def __init__(self, person_id, name, phone, email, address):
+        super().__init__(person_id, name, phone, email)
+        self.address = address
+
+    @property
+    def address(self):
+        return self._address
+
+    @address.setter
+    def address(self, value):
+        self._address = check_text(value, "Address")
+
+    def get_member_type(self):
+        raise NotImplementedError("Child classes must return their member type.")
+
+    def __str__(self):
+        return (f"{self.person_id:<6} {self.name:<20} {self.get_member_type():<14} "
+                f"{self.phone:<15} {self.email}")
+
+
+class StandardMember(PlotHolder):
+    """A normal plot holder who pays the full charge."""
+
+    def get_member_type(self):
+        return "Standard"
+
+
+class ConcessionaryMember(PlotHolder):
+    """A plot holder who gets a reduced charge (the discount is added on Day 3)."""
+
+    CONCESSION_TYPES = ("Senior", "Student", "Unemployed")
+
+    def __init__(self, person_id, name, phone, email, address, concession_type):
+        super().__init__(person_id, name, phone, email, address)
+        self.concession_type = concession_type
+
+    @property
+    def concession_type(self):
+        return self._concession_type
+
+    @concession_type.setter
+    def concession_type(self, value):
+        value = check_text(value, "Concession type").title()
+        if value not in self.CONCESSION_TYPES:
+            raise ValidationError("Concession type must be one of: "
+                                  + ", ".join(self.CONCESSION_TYPES) + ".")
+        self._concession_type = value
+
+    def get_member_type(self):
+        return "Concessionary"
+
+    def __str__(self):
+        return super().__str__() + f"  ({self.concession_type})"
+
+
+# ------------------------------------------------------------------
+# Plots and sites
+# ------------------------------------------------------------------
+
+class Plot:
+    """One allotment plot inside a site."""
+
+    def __init__(self, plot_id, site_id, size, location):
+        self.plot_id = plot_id
+        self.site_id = site_id
+        self.size = size              # square metres
+        self.location = location      # e.g. "Row A, No. 3"
+        self.status = PlotStatus.VACANT
+
+    @property
+    def size(self):
+        return self._size
+
+    @size.setter
+    def size(self, value):
+        self._size = check_positive_number(value, "Plot size")
+
+    @property
+    def location(self):
+        return self._location
+
+    @location.setter
+    def location(self, value):
+        self._location = check_text(value, "Plot location")
+
+    def is_vacant(self):
+        return self.status == PlotStatus.VACANT
+
+    def __str__(self):
+        return (f"{self.plot_id:<6} {self.site_id:<6} {self.size:>9.1f}  "
+                f"{self.location:<18} {self.status.value}")
+
+
+class AllotmentSite:
+    """An allotment site. It owns its plots (composition) and has a manager."""
+
+    def __init__(self, site_id, name, location, description, manager):
+        self.site_id = site_id
+        self.name = name
+        self.location = location
+        self.description = str(description).strip()
+        self.manager = manager          # a SiteManager object
+        self.plots = {}                 # plot_id -> Plot
+        self.facilities = set()         # a set stops duplicate facility names
+
+    @property
+    def name(self):
+        return self._name
+
+    @name.setter
+    def name(self, value):
+        self._name = check_text(value, "Site name")
+
+    @property
+    def location(self):
+        return self._location
+
+    @location.setter
+    def location(self, value):
+        self._location = check_text(value, "Site location")
+
+    # --- plots ---
+    def add_plot(self, plot):
+        self.plots[plot.plot_id] = plot
+
+    def remove_plot(self, plot_id):
+        if plot_id not in self.plots:
+            raise NotFoundError(f"Plot {plot_id} is not in site {self.site_id}.")
+        del self.plots[plot_id]
+
+    def count_plots(self):
+        return len(self.plots)
+
+    def count_vacant_plots(self):
+        return len([plot for plot in self.plots.values() if plot.is_vacant()])
+
+    def count_occupied_plots(self):
+        return self.count_plots() - self.count_vacant_plots()
+
+    # --- shared facilities ---
+    def add_facility(self, facility):
+        self.facilities.add(check_text(facility, "Facility name").title())
+
+    def remove_facility(self, facility):
+        facility = check_text(facility, "Facility name").title()
+        if facility not in self.facilities:
+            raise NotFoundError(f"{facility} is not a facility at this site.")
+        self.facilities.remove(facility)
+
+    def __str__(self):
+        return (f"{self.site_id:<6} {self.name:<24} {self.location:<18} "
+                f"{self.count_plots():>5}")

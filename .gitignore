@@ -1,0 +1,14 @@
+# Python
+__pycache__/
+*.pyc
+
+# PyCharm
+.idea/
+
+# Virtual environments
+venv/
+.venv/
+
+# Exported data files
+*.json
+*.csv

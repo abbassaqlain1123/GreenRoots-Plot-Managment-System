@@ -28,7 +28,7 @@ python -m unittest -v
 | File | Purpose |
 |---|---|
 | `main.py` | Starts the application |
-| `models.py` | Main classes: Person, SiteManager, PlotHolder, StandardMember, ConcessionaryMember, Plot, AllotmentSite |
+| `models.py` | Main classes: Person, SiteManager, PlotHolder, StandardMember, ConcessionaryMember, Plot, AllotmentSite, Allocation |
 | `system.py` | AllotmentSystem: stores the data and applies the business rules |
 | `menu.py` | Text menu (user interface only) |
 | `validation.py` | Helper functions that check user input |
@@ -39,10 +39,18 @@ python -m unittest -v
 ## Libraries used
 
 Only the libraries allowed by the brief are used: `enum` and `unittest`.
+Dates are stored as text in the form `YYYY-MM-DD` and checked by `validation.check_date()`,
+because `datetime` is not on the brief's list of allowed libraries.
+
+## Allocation rules
+
+- Only a vacant plot can be allocated.
+- One plot holder can hold at most 2 plots (`PlotHolder.MAX_PLOTS`).
+- A plot holder or site with allocated plots cannot be removed until the allocations are removed.
 
 ## Development progress
 
 - [x] Day 1 – Sites, plots, plot holders (add, view, update, remove), menu, tests
-- [ ] Day 2 – Plot allocation and allocation rules
+- [x] Day 2 – Plot allocation and allocation rules
 - [ ] Day 3 – Maintenance charges, payments and receipts
 - [ ] Day 4 – Reports, announcements and final testing

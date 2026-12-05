@@ -40,6 +40,7 @@ class Menu:
             print("1. Manage sites")
             print("2. Manage plots")
             print("3. Manage plot holders")
+            print("4. Manage allocations")
             print("0. Exit")
             choice = ask("Choose an option: ")
 
@@ -49,6 +50,8 @@ class Menu:
                 self.plots_menu()
             elif choice == "3":
                 self.plot_holders_menu()
+            elif choice == "4":
+                self.allocations_menu()
             elif choice == "0":
                 print("Goodbye!")
                 break
@@ -180,7 +183,7 @@ class Menu:
         if not plots:
             print("No plots to show.")
             return
-        print(f"\n{'ID':<6} {'Site':<6} {'Size (m2)':>9}  {'Location':<18} Status")
+        print(f"\n{'ID':<6} {'Site':<6} {'Size (m2)':>9}  {'Location':<18} {'Status':<9} Holder")
         print_line()
         for plot in plots:
             print(plot)
@@ -281,5 +284,69 @@ class Menu:
         if confirm(f"Remove {holder.name}?"):
             self.system.remove_plot_holder(holder.person_id)
             print("Plot holder removed.")
+        else:
+            print("Cancelled.")
+
+    # ------------------------------------------------------------------
+    # Allocations (Day 2)
+    # ------------------------------------------------------------------
+
+    def allocations_menu(self):
+        self.show_sub_menu("Manage Allocations", {
+            "1": ("Allocate a plot", self.allocate_plot),
+            "2": ("View all allocations", self.view_allocations),
+            "3": ("View vacant plots", self.view_vacant_plots),
+            "4": ("View a plot holder's plots", self.view_holder_allocations),
+            "5": ("Change an allocation", self.change_allocation),
+            "6": ("Remove an allocation", self.remove_allocation),
+        })
+
+    def print_allocations(self, allocations):
+        if not allocations:
+            print("No allocations to show.")
+            return
+        print(f"\n{'ID':<6} {'Holder':<7} {'Name':<20} {'Plot':<6} {'Site':<6} Date")
+        print_line()
+        for allocation in allocations:
+            print(allocation)
+
+    def allocate_plot(self):
+        if not self.system.list_vacant_plots():
+            print("\nThere are no vacant plots at the moment.")
+            return
+        self.view_vacant_plots()
+        holder = self.system.get_plot_holder(ask("\nPlot holder ID: "))
+        plot_id = ask("Plot ID: ")
+        allocation_date = ask("Allocation date (YYYY-MM-DD): ")
+        allocation = self.system.allocate_plot(holder.person_id, plot_id, allocation_date)
+        print(f"Plot {allocation.plot.plot_id} allocated to {holder.name} "
+              f"(allocation {allocation.allocation_id}).")
+
+    def view_allocations(self):
+        self.print_allocations(self.system.list_allocations())
+
+    def view_vacant_plots(self):
+        print("\nVacant plots:")
+        self.print_plots(self.system.list_vacant_plots())
+
+    def view_holder_allocations(self):
+        holder = self.system.get_plot_holder(ask("Plot holder ID: "))
+        print(f"\n{holder.name} has {len(holder.plot_ids)} of {holder.MAX_PLOTS} allowed plots.")
+        self.print_allocations(self.system.list_allocations_for_holder(holder.person_id))
+
+    def change_allocation(self):
+        allocation = self.system.get_allocation(ask("Allocation ID: "))
+        print(f"Current plot: {allocation.plot.plot_id}   Current date: {allocation.allocation_date}")
+        print("Press Enter to keep the current value.")
+        new_plot_id = ask("Move to plot ID: ")
+        new_date = ask(f"Allocation date [{allocation.allocation_date}]: ")
+        self.system.change_allocation(allocation.allocation_id, new_plot_id, new_date)
+        print("Allocation updated.")
+
+    def remove_allocation(self):
+        allocation = self.system.get_allocation(ask("Allocation ID: "))
+        if confirm(f"End {allocation.holder.name}'s allocation of plot {allocation.plot.plot_id}?"):
+            self.system.remove_allocation(allocation.allocation_id)
+            print("Allocation removed. The plot is now vacant.")
         else:
             print("Cancelled.")

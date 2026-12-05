@@ -42,6 +42,34 @@ def check_phone(value):
     return phone
 
 
+def is_leap_year(year):
+    return (year % 4 == 0 and year % 100 != 0) or year % 400 == 0
+
+
+def check_date(value, field_name="Date"):
+    """Dates are stored as text in the form YYYY-MM-DD.
+    (The datetime module is not on the brief's list of allowed libraries.)
+    Text dates in this form also sort correctly, e.g. "2026-03-01" < "2026-11-20".
+    """
+    text = check_text(value, field_name)
+    parts = text.split("-")
+    if (len(parts) != 3 or len(parts[0]) != 4 or len(parts[1]) != 2
+            or len(parts[2]) != 2 or not all(part.isdigit() for part in parts)):
+        raise ValidationError(f"{field_name} must be in the form YYYY-MM-DD, e.g. 2026-03-15.")
+
+    year, month, day = int(parts[0]), int(parts[1]), int(parts[2])
+    if year < 2000 or year > 2100:
+        raise ValidationError(f"{field_name} must have a year between 2000 and 2100.")
+    if month < 1 or month > 12:
+        raise ValidationError(f"{field_name} has an invalid month.")
+
+    days_in_month = [31, 29 if is_leap_year(year) else 28, 31, 30, 31, 30,
+                     31, 31, 30, 31, 30, 31]
+    if day < 1 or day > days_in_month[month - 1]:
+        raise ValidationError(f"{field_name} has an invalid day for that month.")
+    return text
+
+
 def clean_id(value):
     """IDs are stored in capitals, so 's001' and 'S001' both work."""
     return str(value).strip().upper()

@@ -28,3 +28,8 @@ def load_sample_data(system):
                            "emma.brown@example.com", "5 Mill Lane, Richmond")
     system.add_plot_holder("concessionary", "John Smith", "07700 900303",
                            "john.smith@example.com", "8 Oak Close, Twickenham", "Senior")
+
+    # Day 2: some plots are already allocated
+    system.allocate_plot("H001", "P001", "2026-03-01")
+    system.allocate_plot("H002", "P002", "2026-05-10")
+    system.allocate_plot("H003", "P004", "2026-04-15")

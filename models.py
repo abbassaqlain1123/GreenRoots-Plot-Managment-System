@@ -4,12 +4,13 @@ The main classes (objects) of the GreenRoots Allotment System.
 
 Day 1: Person, SiteManager, PlotHolder (Standard / Concessionary),
        Plot and AllotmentSite.
+Day 2: Allocation, and links between plots and plot holders.
 """
 
 from enum import Enum
 
-from exceptions import NotFoundError, ValidationError
-from validation import check_text, check_phone, check_email, check_positive_number
+from exceptions import NotFoundError, OperationNotAllowedError, ValidationError
+from validation import check_text, check_phone, check_email, check_positive_number, check_date
 
 
 class PlotStatus(Enum):
@@ -74,9 +75,25 @@ class PlotHolder(Person):
     ConcessionaryMember. Each child class must define get_member_type().
     """
 
+    MAX_PLOTS = 2   # allocation rule: one person can hold at most 2 plots
+
     def __init__(self, person_id, name, phone, email, address):
         super().__init__(person_id, name, phone, email)
         self.address = address
+        self.plot_ids = []      # IDs of the plots allocated to this person
+
+    def can_take_another_plot(self):
+        return len(self.plot_ids) < self.MAX_PLOTS
+
+    def add_plot(self, plot_id):
+        if not self.can_take_another_plot():
+            raise OperationNotAllowedError(
+                f"{self.name} already has the maximum of {self.MAX_PLOTS} plots.")
+        self.plot_ids.append(plot_id)
+
+    def remove_plot(self, plot_id):
+        if plot_id in self.plot_ids:
+            self.plot_ids.remove(plot_id)
 
     @property
     def address(self):
@@ -142,6 +159,7 @@ class Plot:
         self.size = size              # square metres
         self.location = location      # e.g. "Row A, No. 3"
         self.status = PlotStatus.VACANT
+        self.holder_id = None         # ID of the plot holder using this plot
 
     @property
     def size(self):
@@ -162,9 +180,19 @@ class Plot:
     def is_vacant(self):
         return self.status == PlotStatus.VACANT
 
+    def occupy(self, holder_id):
+        if not self.is_vacant():
+            raise OperationNotAllowedError(f"Plot {self.plot_id} is already occupied.")
+        self.status = PlotStatus.OCCUPIED
+        self.holder_id = holder_id
+
+    def release(self):
+        self.status = PlotStatus.VACANT
+        self.holder_id = None
+
     def __str__(self):
         return (f"{self.plot_id:<6} {self.site_id:<6} {self.size:>9.1f}  "
-                f"{self.location:<18} {self.status.value}")
+                f"{self.location:<18} {self.status.value:<9} {self.holder_id or '-'}")
 
 
 class AllotmentSite:
@@ -226,3 +254,29 @@ class AllotmentSite:
     def __str__(self):
         return (f"{self.site_id:<6} {self.name:<24} {self.location:<18} "
                 f"{self.count_plots():>5}")
+
+
+# ------------------------------------------------------------------
+# Allocations (Day 2)
+# ------------------------------------------------------------------
+
+class Allocation:
+    """Links one plot holder to one plot, with the date the allocation started."""
+
+    def __init__(self, allocation_id, holder, plot, allocation_date):
+        self.allocation_id = allocation_id
+        self.holder = holder                    # a PlotHolder object
+        self.plot = plot                        # a Plot object
+        self.allocation_date = allocation_date  # text, YYYY-MM-DD
+
+    @property
+    def allocation_date(self):
+        return self._allocation_date
+
+    @allocation_date.setter
+    def allocation_date(self, value):
+        self._allocation_date = check_date(value, "Allocation date")
+
+    def __str__(self):
+        return (f"{self.allocation_id:<6} {self.holder.person_id:<7} {self.holder.name:<20} "
+                f"{self.plot.plot_id:<6} {self.plot.site_id:<6} {self.allocation_date}")

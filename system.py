@@ -7,7 +7,8 @@ The menu only talks to this class. It never changes the data directly.
 """
 
 from exceptions import NotFoundError, OperationNotAllowedError, ValidationError
-from models import AllotmentSite, Plot, SiteManager, StandardMember, ConcessionaryMember
+from models import (AllotmentSite, Plot, SiteManager, StandardMember,
+                    ConcessionaryMember, Allocation)
 from validation import clean_id
 
 
@@ -18,8 +19,9 @@ class AllotmentSystem:
         self.sites = {}
         self.plots = {}
         self.plot_holders = {}
-        # Counters used to make IDs like S001, P001, H001, M001
-        self.counters = {"S": 0, "P": 0, "H": 0, "M": 0}
+        self.allocations = {}
+        # Counters used to make IDs like S001, P001, H001, M001, A001
+        self.counters = {"S": 0, "P": 0, "H": 0, "M": 0, "A": 0}
 
     def _make_id(self, prefix):
         """Make the next ID. The counter only goes up after the object is saved,
@@ -178,4 +180,87 @@ class AllotmentSystem:
 
     def remove_plot_holder(self, holder_id):
         holder = self.get_plot_holder(holder_id)
+        if holder.plot_ids:
+            raise OperationNotAllowedError(
+                f"{holder.name} still has plot(s) {', '.join(holder.plot_ids)}. "
+                "Remove those allocations first.")
         del self.plot_holders[holder.person_id]
+
+    # ==============================================================
+    # Allocations (Day 2)
+    # ==============================================================
+
+    def list_vacant_plots(self):
+        return [plot for plot in self.plots.values() if plot.is_vacant()]
+
+    def allocate_plot(self, holder_id, plot_id, allocation_date):
+        """Give a vacant plot to a plot holder.
+        Every rule is checked BEFORE anything is changed, so a failed
+        allocation never leaves the data half-updated."""
+        holder = self.get_plot_holder(holder_id)
+        plot = self.get_plot(plot_id)
+
+        if not plot.is_vacant():
+            raise OperationNotAllowedError(
+                f"Plot {plot.plot_id} is already occupied by {plot.holder_id}.")
+        if not holder.can_take_another_plot():
+            raise OperationNotAllowedError(
+                f"{holder.name} already has the maximum of {holder.MAX_PLOTS} plots.")
+        allocation = Allocation(self._make_id("A"), holder, plot, allocation_date)  # checks the date
+
+        # All checks passed: update both sides of the relationship
+        plot.occupy(holder.person_id)
+        holder.add_plot(plot.plot_id)
+        self.counters["A"] += 1
+        self.allocations[allocation.allocation_id] = allocation
+        return allocation
+
+    def get_allocation(self, allocation_id):
+        allocation_id = clean_id(allocation_id)
+        if allocation_id not in self.allocations:
+            raise NotFoundError(f"No allocation found with ID '{allocation_id}'.")
+        return self.allocations[allocation_id]
+
+    def list_allocations(self):
+        return list(self.allocations.values())
+
+    def list_allocations_for_holder(self, holder_id):
+        holder = self.get_plot_holder(holder_id)
+        return [allocation for allocation in self.allocations.values()
+                if allocation.holder is holder]
+
+    def change_allocation(self, allocation_id, new_plot_id="", new_date=""):
+        """Move an allocation to another plot and/or change its date.
+        Empty values mean 'keep the current value'."""
+        allocation = self.get_allocation(allocation_id)
+
+        # 1. Check the new plot first (nothing is changed yet)
+        new_plot = None
+        if new_plot_id:
+            new_plot = self.get_plot(new_plot_id)
+            if new_plot is allocation.plot:
+                raise OperationNotAllowedError("This allocation is already for that plot.")
+            if not new_plot.is_vacant():
+                raise OperationNotAllowedError(
+                    f"Plot {new_plot.plot_id} is already occupied by {new_plot.holder_id}.")
+
+        # 2. Change the date (the setter checks it)
+        if new_date:
+            allocation.allocation_date = new_date
+
+        # 3. Move to the new plot and keep both sides linked
+        if new_plot:
+            old_plot = allocation.plot
+            old_plot.release()
+            allocation.holder.remove_plot(old_plot.plot_id)
+            new_plot.occupy(allocation.holder.person_id)
+            allocation.holder.add_plot(new_plot.plot_id)
+            allocation.plot = new_plot
+        return allocation
+
+    def remove_allocation(self, allocation_id):
+        """End an allocation: the plot becomes vacant again."""
+        allocation = self.get_allocation(allocation_id)
+        allocation.plot.release()
+        allocation.holder.remove_plot(allocation.plot.plot_id)
+        del self.allocations[allocation.allocation_id]

@@ -106,6 +106,10 @@ class PlotHolder(Person):
     def get_member_type(self):
         raise NotImplementedError("Child classes must return their member type.")
 
+    def get_discount_rate(self):
+        """Discount on the plot rent, e.g. 0.5 means 50% off (used on Day 3)."""
+        raise NotImplementedError("Child classes must return their discount rate.")
+
     def __str__(self):
         return (f"{self.person_id:<6} {self.name:<20} {self.get_member_type():<14} "
                 f"{self.phone:<15} {self.email}")
@@ -117,11 +121,15 @@ class StandardMember(PlotHolder):
     def get_member_type(self):
         return "Standard"
 
+    def get_discount_rate(self):
+        return 0.0
+
 
 class ConcessionaryMember(PlotHolder):
-    """A plot holder who gets a reduced charge (the discount is added on Day 3)."""
+    """A plot holder who gets 50% off the plot rent."""
 
     CONCESSION_TYPES = ("Senior", "Student", "Unemployed")
+    DISCOUNT_RATE = 0.5
 
     def __init__(self, person_id, name, phone, email, address, concession_type):
         super().__init__(person_id, name, phone, email, address)
@@ -141,6 +149,9 @@ class ConcessionaryMember(PlotHolder):
 
     def get_member_type(self):
         return "Concessionary"
+
+    def get_discount_rate(self):
+        return self.DISCOUNT_RATE
 
     def __str__(self):
         return super().__str__() + f"  ({self.concession_type})"

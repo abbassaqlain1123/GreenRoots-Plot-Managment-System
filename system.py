@@ -6,10 +6,12 @@ and contains the rules for adding, finding, updating and removing it.
 The menu only talks to this class. It never changes the data directly.
 """
 
+from billing import (MaintenanceCharge, OneOffPayment, InstalmentPayment,
+                     PaymentMethod, PaymentProcessor, Receipt)
 from exceptions import NotFoundError, OperationNotAllowedError, ValidationError
 from models import (AllotmentSite, Plot, SiteManager, StandardMember,
                     ConcessionaryMember, Allocation)
-from validation import clean_id
+from validation import clean_id, check_year, check_date, check_positive_number
 
 
 class AllotmentSystem:
@@ -20,8 +22,11 @@ class AllotmentSystem:
         self.plots = {}
         self.plot_holders = {}
         self.allocations = {}
-        # Counters used to make IDs like S001, P001, H001, M001, A001
-        self.counters = {"S": 0, "P": 0, "H": 0, "M": 0, "A": 0}
+        self.charges = {}
+        self.payments = {}          # transaction reference -> Payment
+        self.processor = PaymentProcessor()
+        # Counters used to make IDs like S001, P001, H001, M001, A001, C001, TXN0001
+        self.counters = {"S": 0, "P": 0, "H": 0, "M": 0, "A": 0, "C": 0, "T": 0}
 
     def _make_id(self, prefix):
         """Make the next ID. The counter only goes up after the object is saved,
@@ -184,6 +189,10 @@ class AllotmentSystem:
             raise OperationNotAllowedError(
                 f"{holder.name} still has plot(s) {', '.join(holder.plot_ids)}. "
                 "Remove those allocations first.")
+        balance = self.get_holder_balance(holder.person_id)
+        if balance > 0:
+            raise OperationNotAllowedError(
+                f"{holder.name} still owes £{balance:.2f}. It must be paid first.")
         del self.plot_holders[holder.person_id]
 
     # ==============================================================
@@ -264,3 +273,117 @@ class AllotmentSystem:
         allocation.plot.release()
         allocation.holder.remove_plot(allocation.plot.plot_id)
         del self.allocations[allocation.allocation_id]
+
+    # ==============================================================
+    # Maintenance charges (Day 3)
+    # ==============================================================
+
+    def _has_charge(self, plot_id, year):
+        for charge in self.charges.values():
+            if charge.plot_id == plot_id and charge.year == year:
+                return True
+        return False
+
+    def create_charge(self, plot_id, year, instalments=1):
+        """Create the yearly charge for an allocated plot.
+        Rule: one charge per plot per year."""
+        plot = self.get_plot(plot_id)
+        year = check_year(year)
+        if plot.is_vacant():
+            raise OperationNotAllowedError(
+                f"Plot {plot.plot_id} is vacant. Only allocated plots can be charged.")
+        if self._has_charge(plot.plot_id, year):
+            raise OperationNotAllowedError(f"Plot {plot.plot_id} already has a charge for {year}.")
+
+        holder = self.plot_holders[plot.holder_id]
+        site = self.sites[plot.site_id]
+        charge = MaintenanceCharge(self._make_id("C"), year, plot, holder,
+                                   len(site.facilities), instalments)
+        self.counters["C"] += 1
+        self.charges[charge.charge_id] = charge
+        return charge
+
+    def create_charges_for_year(self, year, instalments=1):
+        """Create a charge for every allocated plot that has no charge for this year yet."""
+        year = check_year(year)
+        created = []
+        for plot in self.plots.values():
+            if not plot.is_vacant() and not self._has_charge(plot.plot_id, year):
+                created.append(self.create_charge(plot.plot_id, year, instalments))
+        return created
+
+    def get_charge(self, charge_id):
+        charge_id = clean_id(charge_id)
+        if charge_id not in self.charges:
+            raise NotFoundError(f"No charge found with ID '{charge_id}'.")
+        return self.charges[charge_id]
+
+    def list_charges(self):
+        return list(self.charges.values())
+
+    def list_charges_for_holder(self, holder_id):
+        holder = self.get_plot_holder(holder_id)
+        return [charge for charge in self.charges.values() if charge.holder is holder]
+
+    def get_holder_balance(self, holder_id):
+        """Total amount the plot holder still owes."""
+        return round(sum(charge.get_outstanding()
+                         for charge in self.list_charges_for_holder(holder_id)), 2)
+
+    def change_payment_plan(self, charge_id, instalments):
+        charge = self.get_charge(charge_id)
+        if charge.payments:
+            raise OperationNotAllowedError(
+                "The payment plan cannot be changed after payments have started.")
+        charge.instalments = instalments
+        return charge
+
+    # ==============================================================
+    # Payments (Day 3)
+    # ==============================================================
+
+    def make_payment(self, charge_id, amount, payment_date, method, card_number=""):
+        """Take a (simulated) payment towards a charge.
+        All checks happen first. Nothing is recorded unless the payment succeeds."""
+        charge = self.get_charge(charge_id)
+        if charge.is_paid():
+            raise OperationNotAllowedError(f"Charge {charge.charge_id} is already fully paid.")
+
+        amount = round(check_positive_number(amount, "Amount"), 2)
+        amount_due = charge.get_amount_due_now()
+        if amount != amount_due:
+            raise ValidationError(
+                f"The amount due now ({charge.get_next_payment_text()}) is £{amount_due:.2f}.")
+        payment_date = check_date(payment_date, "Payment date")
+        if not isinstance(method, PaymentMethod):
+            raise ValidationError("Please choose a valid payment method.")
+
+        # Simulated bank step - may raise PaymentFailedError
+        card_last4 = self.processor.process(method, amount, card_number)
+
+        reference = f"TXN{self.counters['T'] + 1:04d}"
+        if charge.instalments == 1:
+            payment = OneOffPayment(reference, charge, amount, payment_date, method, card_last4)
+        else:
+            payment = InstalmentPayment(reference, charge, amount, payment_date, method, card_last4,
+                                        len(charge.payments) + 1, charge.instalments)
+        charge.add_payment(payment)
+        self.counters["T"] += 1
+        self.payments[reference] = payment
+        return payment
+
+    def get_payment(self, reference):
+        reference = clean_id(reference)
+        if reference not in self.payments:
+            raise NotFoundError(f"No payment found with reference '{reference}'.")
+        return self.payments[reference]
+
+    def list_payments(self):
+        return list(self.payments.values())
+
+    def list_payments_for_holder(self, holder_id):
+        holder = self.get_plot_holder(holder_id)
+        return [payment for payment in self.payments.values() if payment.charge.holder is holder]
+
+    def get_receipt(self, reference):
+        return Receipt(self.get_payment(reference))

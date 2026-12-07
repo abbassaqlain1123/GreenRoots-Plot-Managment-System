@@ -5,6 +5,7 @@ The main classes (objects) of the GreenRoots Allotment System.
 Day 1: Person, SiteManager, PlotHolder (Standard / Concessionary),
        Plot and AllotmentSite.
 Day 2: Allocation, and links between plots and plot holders.
+Day 4: Announcement (site notices).
 """
 
 from enum import Enum
@@ -106,6 +107,10 @@ class PlotHolder(Person):
     def get_member_type(self):
         raise NotImplementedError("Child classes must return their member type.")
 
+    def get_discount_rate(self):
+        """Discount on the plot rent, e.g. 0.5 means 50% off (used on Day 3)."""
+        raise NotImplementedError("Child classes must return their discount rate.")
+
     def __str__(self):
         return (f"{self.person_id:<6} {self.name:<20} {self.get_member_type():<14} "
                 f"{self.phone:<15} {self.email}")
@@ -117,11 +122,15 @@ class StandardMember(PlotHolder):
     def get_member_type(self):
         return "Standard"
 
+    def get_discount_rate(self):
+        return 0.0
+
 
 class ConcessionaryMember(PlotHolder):
-    """A plot holder who gets a reduced charge (the discount is added on Day 3)."""
+    """A plot holder who gets 50% off the plot rent."""
 
     CONCESSION_TYPES = ("Senior", "Student", "Unemployed")
+    DISCOUNT_RATE = 0.5
 
     def __init__(self, person_id, name, phone, email, address, concession_type):
         super().__init__(person_id, name, phone, email, address)
@@ -141,6 +150,9 @@ class ConcessionaryMember(PlotHolder):
 
     def get_member_type(self):
         return "Concessionary"
+
+    def get_discount_rate(self):
+        return self.DISCOUNT_RATE
 
     def __str__(self):
         return super().__str__() + f"  ({self.concession_type})"
@@ -280,3 +292,71 @@ class Allocation:
     def __str__(self):
         return (f"{self.allocation_id:<6} {self.holder.person_id:<7} {self.holder.name:<20} "
                 f"{self.plot.plot_id:<6} {self.plot.site_id:<6} {self.allocation_date}")
+
+
+# ------------------------------------------------------------------
+# Announcements (Day 4)
+# ------------------------------------------------------------------
+
+class AnnouncementType(Enum):
+    MAINTENANCE = "Maintenance"
+    EVENT = "Event"
+    FACILITY_CLOSURE = "Facility closure"
+    OTHER = "Other"
+
+
+class Announcement:
+    """A notice for the plot holders of one site."""
+
+    def __init__(self, announcement_id, site_id, title, description, publication_date,
+                 announcement_type):
+        self.announcement_id = announcement_id
+        self.site_id = site_id
+        self.title = title
+        self.description = description
+        self.publication_date = publication_date
+        self.announcement_type = announcement_type
+
+    @property
+    def title(self):
+        return self._title
+
+    @title.setter
+    def title(self, value):
+        self._title = check_text(value, "Title")
+
+    @property
+    def description(self):
+        return self._description
+
+    @description.setter
+    def description(self, value):
+        self._description = check_text(value, "Description")
+
+    @property
+    def publication_date(self):
+        return self._publication_date
+
+    @publication_date.setter
+    def publication_date(self, value):
+        self._publication_date = check_date(value, "Publication date")
+
+    @property
+    def announcement_type(self):
+        return self._announcement_type
+
+    @announcement_type.setter
+    def announcement_type(self, value):
+        if not isinstance(value, AnnouncementType):
+            raise ValidationError("Please choose a valid announcement type.")
+        self._announcement_type = value
+
+    def get_full_text(self):
+        return (f"[{self.announcement_id}] {self.title}\n"
+                f"Site: {self.site_id}   Date: {self.publication_date}   "
+                f"Type: {self.announcement_type.value}\n"
+                f"{self.description}")
+
+    def __str__(self):
+        return (f"{self.announcement_id:<6} {self.site_id:<6} {self.publication_date:<11} "
+                f"{self.announcement_type.value:<17} {self.title}")

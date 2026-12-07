@@ -21,3 +21,7 @@ class NotFoundError(GreenRootsError):
 
 class OperationNotAllowedError(GreenRootsError):
     """Raised when an action would break a business rule."""
+
+
+class PaymentFailedError(GreenRootsError):
+    """Raised when the (simulated) payment processor declines a payment."""

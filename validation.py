@@ -70,6 +70,22 @@ def check_date(value, field_name="Date"):
     return text
 
 
+def check_year(value):
+    """A charge year such as 2026, stored as text."""
+    text = check_text(value, "Year")
+    if len(text) != 4 or not text.isdigit() or not 2000 <= int(text) <= 2100:
+        raise ValidationError("Year must be 4 digits between 2000 and 2100, e.g. 2026.")
+    return text
+
+
+def check_card_number(value):
+    """A card number must have exactly 16 digits (spaces are allowed and removed)."""
+    digits = check_text(value, "Card number").replace(" ", "")
+    if not digits.isdigit() or len(digits) != 16:
+        raise ValidationError("Card number must have exactly 16 digits.")
+    return digits
+
+
 def clean_id(value):
     """IDs are stored in capitals, so 's001' and 'S001' both work."""
     return str(value).strip().upper()

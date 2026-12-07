@@ -39,14 +39,14 @@ class TestAllocations(unittest.TestCase):
 
     def setUp(self):
         self.system = AllotmentSystem()
-        self.system.add_site("Test Site", "London", "", "Manager One", "07700 900123", "m1@test.com")
+        self.system.add_site("Test Site", "London", "", "Saqlain Abbas", "07700 900123", "saqlain@test.com")
         self.plot1 = self.system.add_plot("S001", 250, "Row A")
         self.plot2 = self.system.add_plot("S001", 125, "Row B")
         self.plot3 = self.system.add_plot("S001", 100, "Row C")
         self.ali = self.system.add_plot_holder(
             "standard", "Ali Raza", "07700 900301", "ali@example.com", "1 High St")
-        self.emma = self.system.add_plot_holder(
-            "standard", "Emma Brown", "07700 900302", "emma@example.com", "2 High St")
+        self.ayesha = self.system.add_plot_holder(
+            "standard", "Ayesha Khan", "07700 900302", "ayesha@example.com", "2 High St")
 
     # --- creating allocations ---
 
@@ -62,7 +62,7 @@ class TestAllocations(unittest.TestCase):
         self.system.allocate_plot("H001", "P001", "2026-03-01")
         with self.assertRaises(OperationNotAllowedError):
             self.system.allocate_plot("H002", "P001", "2026-03-02")
-        self.assertEqual(self.emma.plot_ids, [])
+        self.assertEqual(self.ayesha.plot_ids, [])
 
     def test_holder_cannot_have_more_than_max_plots(self):
         self.system.allocate_plot("H001", "P001", "2026-03-01")

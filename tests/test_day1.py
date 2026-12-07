@@ -12,7 +12,7 @@ from system import AllotmentSystem
 
 
 def make_site(system, name="Test Site"):
-    return system.add_site(name, "London", "", "Manager One", "07700 900123", "m1@test.com")
+    return system.add_site(name, "London", "", "Saqlain Abbas", "07700 900123", "saqlain@test.com")
 
 
 class TestSites(unittest.TestCase):
@@ -51,8 +51,8 @@ class TestSites(unittest.TestCase):
         self.assertEqual(self.site.location, "London")
 
     def test_change_site_manager(self):
-        self.system.change_site_manager("S001", "New Boss", "07700 900999", "boss@test.com")
-        self.assertEqual(self.site.manager.name, "New Boss")
+        self.system.change_site_manager("S001", "Bilal Ahmed", "07700 900999", "bilal@test.com")
+        self.assertEqual(self.site.manager.name, "Bilal Ahmed")
 
     def test_remove_site_also_removes_its_plots(self):
         plot = self.system.add_plot("S001", 100, "Row A")
@@ -137,7 +137,7 @@ class TestPlotHolders(unittest.TestCase):
         self.standard = self.system.add_plot_holder(
             "standard", "Ali Raza", "07700 900301", "ali@example.com", "1 High St")
         self.concession = self.system.add_plot_holder(
-            "concessionary", "John Smith", "07700 900302", "john@example.com", "2 High St", "senior")
+            "concessionary", "Muhammad Usman", "07700 900302", "usman@example.com", "2 High St", "senior")
 
     def test_correct_child_classes_are_created(self):
         self.assertIsInstance(self.standard, StandardMember)
@@ -152,24 +152,24 @@ class TestPlotHolders(unittest.TestCase):
 
     def test_invalid_concession_type_is_rejected(self):
         with self.assertRaises(ValidationError):
-            self.system.add_plot_holder("concessionary", "Amy", "07700 900303",
-                                        "amy@example.com", "3 High St", "Millionaire")
+            self.system.add_plot_holder("concessionary", "Hina Malik", "07700 900303",
+                                        "hina@example.com", "3 High St", "Millionaire")
 
     def test_invalid_email_is_rejected(self):
         with self.assertRaises(ValidationError):
-            self.system.add_plot_holder("standard", "Amy", "07700 900303", "amy.example.com", "3 High St")
+            self.system.add_plot_holder("standard", "Hina Malik", "07700 900303", "hina.example.com", "3 High St")
 
     def test_invalid_phone_is_rejected(self):
         with self.assertRaises(ValidationError):
-            self.system.add_plot_holder("standard", "Amy", "12345", "amy@example.com", "3 High St")
+            self.system.add_plot_holder("standard", "Hina Malik", "12345", "hina@example.com", "3 High St")
 
     def test_duplicate_email_is_rejected(self):
         with self.assertRaises(ValidationError):
-            self.system.add_plot_holder("standard", "Copy", "07700 900304", "ALI@example.com", "4 High St")
+            self.system.add_plot_holder("standard", "Hamza Sheikh", "07700 900304", "ALI@example.com", "4 High St")
 
     def test_invalid_member_type_is_rejected(self):
         with self.assertRaises(ValidationError):
-            self.system.add_plot_holder("gold", "Amy", "07700 900303", "amy@example.com", "3 High St")
+            self.system.add_plot_holder("gold", "Hina Malik", "07700 900303", "hina@example.com", "3 High St")
 
     def test_search_by_name(self):
         results = self.system.search_plot_holders("ali")
@@ -181,7 +181,7 @@ class TestPlotHolders(unittest.TestCase):
 
     def test_cannot_update_to_another_holders_email(self):
         with self.assertRaises(ValidationError):
-            self.system.update_plot_holder("H001", email="john@example.com")
+            self.system.update_plot_holder("H001", email="usman@example.com")
 
     def test_remove_plot_holder(self):
         self.system.remove_plot_holder("H001")

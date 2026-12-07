@@ -6,10 +6,12 @@ and contains the rules for adding, finding, updating and removing it.
 The menu only talks to this class. It never changes the data directly.
 """
 
+from billing import (MaintenanceCharge, OneOffPayment, InstalmentPayment,
+                     PaymentMethod, PaymentProcessor, Receipt)
 from exceptions import NotFoundError, OperationNotAllowedError, ValidationError
 from models import (AllotmentSite, Plot, SiteManager, StandardMember,
-                    ConcessionaryMember, Allocation)
-from validation import clean_id
+                    ConcessionaryMember, Allocation, Announcement)
+from validation import clean_id, check_year, check_date, check_positive_number
 
 
 class AllotmentSystem:
@@ -20,8 +22,12 @@ class AllotmentSystem:
         self.plots = {}
         self.plot_holders = {}
         self.allocations = {}
-        # Counters used to make IDs like S001, P001, H001, M001, A001
-        self.counters = {"S": 0, "P": 0, "H": 0, "M": 0, "A": 0}
+        self.charges = {}
+        self.payments = {}          # transaction reference -> Payment
+        self.processor = PaymentProcessor()
+        self.announcements = {}
+        # Counters used to make IDs like S001, P001, H001, M001, A001, C001, N001, TXN0001
+        self.counters = {"S": 0, "P": 0, "H": 0, "M": 0, "A": 0, "C": 0, "N": 0, "T": 0}
 
     def _make_id(self, prefix):
         """Make the next ID. The counter only goes up after the object is saved,
@@ -67,13 +73,15 @@ class AllotmentSystem:
         return site.manager
 
     def remove_site(self, site_id):
-        """Removing a site also removes its plots, because plots belong to a site."""
+        """Removing a site also removes its plots and announcements, because they belong to it."""
         site = self.get_site(site_id)
         if site.count_occupied_plots() > 0:
             raise OperationNotAllowedError(
                 "This site still has occupied plots. Remove those allocations first.")
         for plot_id in list(site.plots):
             del self.plots[plot_id]
+        for announcement in self.list_announcements_for_site(site.site_id):
+            del self.announcements[announcement.announcement_id]
         del self.sites[site.site_id]
 
     def add_facility(self, site_id, facility):
@@ -184,6 +192,10 @@ class AllotmentSystem:
             raise OperationNotAllowedError(
                 f"{holder.name} still has plot(s) {', '.join(holder.plot_ids)}. "
                 "Remove those allocations first.")
+        balance = self.get_holder_balance(holder.person_id)
+        if balance > 0:
+            raise OperationNotAllowedError(
+                f"{holder.name} still owes £{balance:.2f}. It must be paid first.")
         del self.plot_holders[holder.person_id]
 
     # ==============================================================
@@ -264,3 +276,167 @@ class AllotmentSystem:
         allocation.plot.release()
         allocation.holder.remove_plot(allocation.plot.plot_id)
         del self.allocations[allocation.allocation_id]
+
+    # ==============================================================
+    # Maintenance charges (Day 3)
+    # ==============================================================
+
+    def _has_charge(self, plot_id, year):
+        for charge in self.charges.values():
+            if charge.plot_id == plot_id and charge.year == year:
+                return True
+        return False
+
+    def create_charge(self, plot_id, year, instalments=1):
+        """Create the yearly charge for an allocated plot.
+        Rule: one charge per plot per year."""
+        plot = self.get_plot(plot_id)
+        year = check_year(year)
+        if plot.is_vacant():
+            raise OperationNotAllowedError(
+                f"Plot {plot.plot_id} is vacant. Only allocated plots can be charged.")
+        if self._has_charge(plot.plot_id, year):
+            raise OperationNotAllowedError(f"Plot {plot.plot_id} already has a charge for {year}.")
+
+        holder = self.plot_holders[plot.holder_id]
+        site = self.sites[plot.site_id]
+        charge = MaintenanceCharge(self._make_id("C"), year, plot, holder,
+                                   len(site.facilities), instalments)
+        self.counters["C"] += 1
+        self.charges[charge.charge_id] = charge
+        return charge
+
+    def create_charges_for_year(self, year, instalments=1):
+        """Create a charge for every allocated plot that has no charge for this year yet."""
+        year = check_year(year)
+        created = []
+        for plot in self.plots.values():
+            if not plot.is_vacant() and not self._has_charge(plot.plot_id, year):
+                created.append(self.create_charge(plot.plot_id, year, instalments))
+        return created
+
+    def get_charge(self, charge_id):
+        charge_id = clean_id(charge_id)
+        if charge_id not in self.charges:
+            raise NotFoundError(f"No charge found with ID '{charge_id}'.")
+        return self.charges[charge_id]
+
+    def list_charges(self):
+        return list(self.charges.values())
+
+    def list_charges_for_holder(self, holder_id):
+        holder = self.get_plot_holder(holder_id)
+        return [charge for charge in self.charges.values() if charge.holder is holder]
+
+    def list_charges_for_site(self, site_id):
+        site = self.get_site(site_id)
+        return [charge for charge in self.charges.values() if charge.site_id == site.site_id]
+
+    def get_holder_balance(self, holder_id):
+        """Total amount the plot holder still owes."""
+        return round(sum(charge.get_outstanding()
+                         for charge in self.list_charges_for_holder(holder_id)), 2)
+
+    def change_payment_plan(self, charge_id, instalments):
+        charge = self.get_charge(charge_id)
+        if charge.payments:
+            raise OperationNotAllowedError(
+                "The payment plan cannot be changed after payments have started.")
+        charge.instalments = instalments
+        return charge
+
+    # ==============================================================
+    # Payments (Day 3)
+    # ==============================================================
+
+    def make_payment(self, charge_id, amount, payment_date, method, card_number=""):
+        """Take a (simulated) payment towards a charge.
+        All checks happen first. Nothing is recorded unless the payment succeeds."""
+        charge = self.get_charge(charge_id)
+        if charge.is_paid():
+            raise OperationNotAllowedError(f"Charge {charge.charge_id} is already fully paid.")
+
+        amount = round(check_positive_number(amount, "Amount"), 2)
+        amount_due = charge.get_amount_due_now()
+        if amount != amount_due:
+            raise ValidationError(
+                f"The amount due now ({charge.get_next_payment_text()}) is £{amount_due:.2f}.")
+        payment_date = check_date(payment_date, "Payment date")
+        if not isinstance(method, PaymentMethod):
+            raise ValidationError("Please choose a valid payment method.")
+
+        # Simulated bank step - may raise PaymentFailedError
+        card_last4 = self.processor.process(method, amount, card_number)
+
+        reference = f"TXN{self.counters['T'] + 1:04d}"
+        if charge.instalments == 1:
+            payment = OneOffPayment(reference, charge, amount, payment_date, method, card_last4)
+        else:
+            payment = InstalmentPayment(reference, charge, amount, payment_date, method, card_last4,
+                                        len(charge.payments) + 1, charge.instalments)
+        charge.add_payment(payment)
+        self.counters["T"] += 1
+        self.payments[reference] = payment
+        return payment
+
+    def get_payment(self, reference):
+        reference = clean_id(reference)
+        if reference not in self.payments:
+            raise NotFoundError(f"No payment found with reference '{reference}'.")
+        return self.payments[reference]
+
+    def list_payments(self):
+        return list(self.payments.values())
+
+    def list_payments_for_holder(self, holder_id):
+        holder = self.get_plot_holder(holder_id)
+        return [payment for payment in self.payments.values() if payment.charge.holder is holder]
+
+    def get_receipt(self, reference):
+        return Receipt(self.get_payment(reference))
+
+    # ==============================================================
+    # Announcements (Day 4)
+    # ==============================================================
+
+    def add_announcement(self, site_id, title, description, publication_date, announcement_type):
+        site = self.get_site(site_id)
+        announcement = Announcement(self._make_id("N"), site.site_id, title, description,
+                                    publication_date, announcement_type)
+        self.counters["N"] += 1
+        self.announcements[announcement.announcement_id] = announcement
+        return announcement
+
+    def get_announcement(self, announcement_id):
+        announcement_id = clean_id(announcement_id)
+        if announcement_id not in self.announcements:
+            raise NotFoundError(f"No announcement found with ID '{announcement_id}'.")
+        return self.announcements[announcement_id]
+
+    def list_announcements(self):
+        """Newest first. YYYY-MM-DD text dates sort in the right order."""
+        return sorted(self.announcements.values(),
+                      key=lambda announcement: announcement.publication_date, reverse=True)
+
+    def list_announcements_for_site(self, site_id):
+        site = self.get_site(site_id)
+        return [announcement for announcement in self.list_announcements()
+                if announcement.site_id == site.site_id]
+
+    def update_announcement(self, announcement_id, title="", description="",
+                            publication_date="", announcement_type=None):
+        """Empty values mean 'keep the current value'."""
+        announcement = self.get_announcement(announcement_id)
+        if title:
+            announcement.title = title
+        if description:
+            announcement.description = description
+        if publication_date:
+            announcement.publication_date = publication_date
+        if announcement_type is not None:
+            announcement.announcement_type = announcement_type
+        return announcement
+
+    def remove_announcement(self, announcement_id):
+        announcement = self.get_announcement(announcement_id)
+        del self.announcements[announcement.announcement_id]

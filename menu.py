@@ -8,7 +8,8 @@ are inside AllotmentSystem (system.py).
 
 from billing import MaintenanceCharge, PaymentMethod
 from exceptions import GreenRootsError, ValidationError
-from models import ConcessionaryMember
+from models import ConcessionaryMember, AnnouncementType
+from reports import ReportGenerator
 
 
 def ask(prompt):
@@ -32,6 +33,7 @@ class Menu:
 
     def __init__(self, system):
         self.system = system
+        self.reports = ReportGenerator(system)
 
     # ------------------------------------------------------------------
     # Main menu and a reusable sub-menu
@@ -48,6 +50,8 @@ class Menu:
             print("3. Manage plot holders")
             print("4. Manage allocations")
             print("5. Charges and payments")
+            print("6. Reports (site manager)")
+            print("7. Announcements")
             print("0. Exit")
             choice = ask("Choose an option: ")
 
@@ -61,6 +65,10 @@ class Menu:
                 self.allocations_menu()
             elif choice == "5":
                 self.charges_menu()
+            elif choice == "6":
+                self.reports_menu()
+            elif choice == "7":
+                self.announcements_menu()
             elif choice == "0":
                 print("Goodbye!")
                 break
@@ -490,3 +498,112 @@ Payment plans: one-off, or 2 to {MaintenanceCharge.MAX_INSTALMENTS} instalments.
         receipt = self.system.get_receipt(ask("Transaction reference (e.g. TXN0001): "))
         print()
         print(receipt)
+
+    # ------------------------------------------------------------------
+    # Reports (Day 4)
+    # ------------------------------------------------------------------
+
+    def reports_menu(self):
+        self.show_sub_menu("Reports (site manager)", {
+            "1": ("Overall summary", self.report_overall),
+            "2": ("Summary for one site", self.report_site),
+            "3": ("Occupied and vacant plots", self.report_plots),
+            "4": ("Plot holders and their allocations", self.report_plot_holders),
+            "5": ("Charges and payment history", self.report_charges),
+            "6": ("Outstanding balances", self.report_outstanding),
+        })
+
+    def report_overall(self):
+        print("\n" + self.reports.overall_summary())
+
+    def report_site(self):
+        site_id = ask("Site ID: ")
+        print("\n" + self.reports.site_summary(site_id))
+
+    def report_plots(self):
+        print("\n" + self.reports.plots_report())
+
+    def report_plot_holders(self):
+        print("\n" + self.reports.plot_holders_report())
+
+    def report_charges(self):
+        print("\n" + self.reports.charges_and_payments_report())
+
+    def report_outstanding(self):
+        print("\n" + self.reports.outstanding_balances_report())
+
+    # ------------------------------------------------------------------
+    # Announcements (Day 4)
+    # ------------------------------------------------------------------
+
+    def announcements_menu(self):
+        self.show_sub_menu("Announcements", {
+            "1": ("Add announcement", self.add_announcement),
+            "2": ("View all announcements", self.view_announcements),
+            "3": ("Read announcements for a site", self.read_site_announcements),
+            "4": ("Update announcement", self.update_announcement),
+            "5": ("Remove announcement", self.remove_announcement),
+        })
+
+    def print_announcements(self, announcements):
+        if not announcements:
+            print("No announcements to show.")
+            return
+        print(f"\n{'ID':<6} {'Site':<6} {'Date':<11} {'Type':<17} Title")
+        print_line()
+        for announcement in announcements:
+            print(announcement)
+
+    def choose_announcement_type(self, allow_blank=False):
+        print("Type: 1. Maintenance   2. Event   3. Facility closure   4. Other")
+        types = {"1": AnnouncementType.MAINTENANCE, "2": AnnouncementType.EVENT,
+                 "3": AnnouncementType.FACILITY_CLOSURE, "4": AnnouncementType.OTHER}
+        choice = ask("Choose type: ")
+        if allow_blank and choice == "":
+            return None
+        if choice not in types:
+            raise ValidationError("Invalid announcement type.")
+        return types[choice]
+
+    def add_announcement(self):
+        site = self.system.get_site(ask("Site ID: "))
+        title = ask("Title: ")
+        description = ask("Description: ")
+        publication_date = ask("Publication date (YYYY-MM-DD): ")
+        announcement_type = self.choose_announcement_type()
+        announcement = self.system.add_announcement(site.site_id, title, description,
+                                                    publication_date, announcement_type)
+        print(f"Announcement {announcement.announcement_id} added to {site.name}.")
+
+    def view_announcements(self):
+        self.print_announcements(self.system.list_announcements())
+
+    def read_site_announcements(self):
+        site = self.system.get_site(ask("Site ID: "))
+        announcements = self.system.list_announcements_for_site(site.site_id)
+        print(f"\nAnnouncements for {site.name} (newest first)")
+        if not announcements:
+            print("No announcements to show.")
+        for announcement in announcements:
+            print_line()
+            print(announcement.get_full_text())
+
+    def update_announcement(self):
+        announcement = self.system.get_announcement(ask("Announcement ID: "))
+        print("Press Enter to keep the current value.")
+        title = ask(f"Title [{announcement.title}]: ")
+        description = ask(f"Description [{announcement.description}]: ")
+        publication_date = ask(f"Publication date [{announcement.publication_date}]: ")
+        print(f"Current type: {announcement.announcement_type.value}")
+        announcement_type = self.choose_announcement_type(allow_blank=True)
+        self.system.update_announcement(announcement.announcement_id, title, description,
+                                        publication_date, announcement_type)
+        print("Announcement updated.")
+
+    def remove_announcement(self):
+        announcement = self.system.get_announcement(ask("Announcement ID: "))
+        if confirm(f"Remove '{announcement.title}'?"):
+            self.system.remove_announcement(announcement.announcement_id)
+            print("Announcement removed.")
+        else:
+            print("Cancelled.")

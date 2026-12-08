@@ -20,7 +20,7 @@ class BillingTestCase(unittest.TestCase):
 
     def setUp(self):
         self.system = AllotmentSystem()
-        self.system.add_site("Test Site", "London", "", "Manager One", "07700 900123", "m1@test.com")
+        self.system.add_site("Test Site", "London", "", "Saqlain Abbas", "07700 900123", "saqlain@test.com")
         for facility in ["Water tap", "Tool shed", "Compost area"]:
             self.system.add_facility("S001", facility)
         self.system.add_plot("S001", 250, "Row A")      # P001
@@ -28,8 +28,8 @@ class BillingTestCase(unittest.TestCase):
         self.system.add_plot("S001", 125, "Row C")      # P003 (stays vacant)
         self.ali = self.system.add_plot_holder(
             "standard", "Ali Raza", "07700 900301", "ali@example.com", "1 High St")
-        self.john = self.system.add_plot_holder(
-            "concessionary", "John Smith", "07700 900302", "john@example.com", "2 High St", "Senior")
+        self.usman = self.system.add_plot_holder(
+            "concessionary", "Muhammad Usman", "07700 900302", "usman@example.com", "2 High St", "Senior")
         self.system.allocate_plot("H001", "P001", "2026-03-01")
         self.system.allocate_plot("H002", "P002", "2026-03-01")
 
@@ -51,7 +51,7 @@ class TestChargeCalculation(BillingTestCase):
 
     def test_discount_rate_is_polymorphic(self):
         self.assertEqual(self.ali.get_discount_rate(), 0.0)
-        self.assertEqual(self.john.get_discount_rate(), 0.5)
+        self.assertEqual(self.usman.get_discount_rate(), 0.5)
 
     def test_charge_keeps_amounts_if_plot_size_changes_later(self):
         charge = self.system.create_charge("P001", "2026")

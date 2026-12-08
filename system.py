@@ -10,7 +10,7 @@ from billing import (MaintenanceCharge, OneOffPayment, InstalmentPayment,
                      PaymentMethod, PaymentProcessor, Receipt)
 from exceptions import NotFoundError, OperationNotAllowedError, ValidationError
 from models import (AllotmentSite, Plot, SiteManager, StandardMember,
-                    ConcessionaryMember, Allocation)
+                    ConcessionaryMember, Allocation, Announcement)
 from validation import clean_id, check_year, check_date, check_positive_number
 
 
@@ -25,8 +25,9 @@ class AllotmentSystem:
         self.charges = {}
         self.payments = {}          # transaction reference -> Payment
         self.processor = PaymentProcessor()
-        # Counters used to make IDs like S001, P001, H001, M001, A001, C001, TXN0001
-        self.counters = {"S": 0, "P": 0, "H": 0, "M": 0, "A": 0, "C": 0, "T": 0}
+        self.announcements = {}
+        # Counters used to make IDs like S001, P001, H001, M001, A001, C001, N001, TXN0001
+        self.counters = {"S": 0, "P": 0, "H": 0, "M": 0, "A": 0, "C": 0, "N": 0, "T": 0}
 
     def _make_id(self, prefix):
         """Make the next ID. The counter only goes up after the object is saved,
@@ -72,13 +73,15 @@ class AllotmentSystem:
         return site.manager
 
     def remove_site(self, site_id):
-        """Removing a site also removes its plots, because plots belong to a site."""
+        """Removing a site also removes its plots and announcements, because they belong to it."""
         site = self.get_site(site_id)
         if site.count_occupied_plots() > 0:
             raise OperationNotAllowedError(
                 "This site still has occupied plots. Remove those allocations first.")
         for plot_id in list(site.plots):
             del self.plots[plot_id]
+        for announcement in self.list_announcements_for_site(site.site_id):
+            del self.announcements[announcement.announcement_id]
         del self.sites[site.site_id]
 
     def add_facility(self, site_id, facility):
@@ -325,6 +328,10 @@ class AllotmentSystem:
         holder = self.get_plot_holder(holder_id)
         return [charge for charge in self.charges.values() if charge.holder is holder]
 
+    def list_charges_for_site(self, site_id):
+        site = self.get_site(site_id)
+        return [charge for charge in self.charges.values() if charge.site_id == site.site_id]
+
     def get_holder_balance(self, holder_id):
         """Total amount the plot holder still owes."""
         return round(sum(charge.get_outstanding()
@@ -387,3 +394,49 @@ class AllotmentSystem:
 
     def get_receipt(self, reference):
         return Receipt(self.get_payment(reference))
+
+    # ==============================================================
+    # Announcements (Day 4)
+    # ==============================================================
+
+    def add_announcement(self, site_id, title, description, publication_date, announcement_type):
+        site = self.get_site(site_id)
+        announcement = Announcement(self._make_id("N"), site.site_id, title, description,
+                                    publication_date, announcement_type)
+        self.counters["N"] += 1
+        self.announcements[announcement.announcement_id] = announcement
+        return announcement
+
+    def get_announcement(self, announcement_id):
+        announcement_id = clean_id(announcement_id)
+        if announcement_id not in self.announcements:
+            raise NotFoundError(f"No announcement found with ID '{announcement_id}'.")
+        return self.announcements[announcement_id]
+
+    def list_announcements(self):
+        """Newest first. YYYY-MM-DD text dates sort in the right order."""
+        return sorted(self.announcements.values(),
+                      key=lambda announcement: announcement.publication_date, reverse=True)
+
+    def list_announcements_for_site(self, site_id):
+        site = self.get_site(site_id)
+        return [announcement for announcement in self.list_announcements()
+                if announcement.site_id == site.site_id]
+
+    def update_announcement(self, announcement_id, title="", description="",
+                            publication_date="", announcement_type=None):
+        """Empty values mean 'keep the current value'."""
+        announcement = self.get_announcement(announcement_id)
+        if title:
+            announcement.title = title
+        if description:
+            announcement.description = description
+        if publication_date:
+            announcement.publication_date = publication_date
+        if announcement_type is not None:
+            announcement.announcement_type = announcement_type
+        return announcement
+
+    def remove_announcement(self, announcement_id):
+        announcement = self.get_announcement(announcement_id)
+        del self.announcements[announcement.announcement_id]

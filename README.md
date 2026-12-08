@@ -2,7 +2,9 @@
 
 CPS7002 Software Design and Development – Assessment 2
 
-A console (menu-driven) Python application that helps the GreenRoots Community
+**Author:** Saqlain Abbas
+
+A Python application with a simple Tkinter window (and a text menu) that helps the GreenRoots Community
 Association manage its allotment sites, plots, plot holders, maintenance charges
 and payments, with reports for the site manager and announcements for each site.
 All data is stored in memory using Python objects, dictionaries, lists and sets.
@@ -11,10 +13,19 @@ The app does not use a database.
 ## How to run
 
 1. Open this folder in PyCharm.
-2. Use Python 3.12 or newer.
-3. Run `main.py`.
+2. Use Python 3.12 or newer (with Tkinter, which comes with the normal Windows installer).
+3. Run `main.py` to open the **window (GUI)**.
+4. Or run `console.py` to use the **text menu** instead.
 
 The app loads some made-up sample data when it starts, so there is something to try straight away.
+
+### Using the window
+
+- Each tab is one part of the system: Sites, Plots, Plot holders, Allocations,
+  Charges and payments, Reports, Announcements.
+- Click a button. If it needs information, a small form opens. IDs are chosen from drop-down lists.
+- Results are shown in the big box at the bottom.
+- Mistakes (e.g. a wrong date) are shown in an error pop-up, and nothing is changed.
 
 ## How to run the tests
 
@@ -24,19 +35,23 @@ From the project folder:
 python -m unittest -v
 ```
 
-107 tests at three levels:
+119 tests at three levels:
 
 | Level | Examples |
 |---|---|
 | Class | Validation in `Plot`, `Person`, `Announcement`; charge calculation in `MaintenanceCharge` |
 | Component | Rules in `AllotmentSystem` (allocations, payments) and the text produced by `ReportGenerator` |
-| Application | `TestWholeApplication` runs the real menu with typed answers using `unittest.mock` |
+| Application | `TestWholeApplication` runs the real text menu with typed answers, and `test_gui.py` runs the real window with filled-in forms, both using `unittest.mock` |
+
+The GUI tests are skipped automatically if a Tkinter window cannot be opened on the computer.
 
 ## Project structure
 
 | File | Purpose |
 |---|---|
-| `main.py` | Starts the application |
+| `main.py` | Starts the application with the window (GUI) |
+| `console.py` | Starts the application with the text menu |
+| `gui.py` | Tkinter window: tabs, buttons, pop-up forms (user interface only) |
 | `models.py` | Main classes: Person, SiteManager, PlotHolder, StandardMember, ConcessionaryMember, Plot, AllotmentSite, Allocation, Announcement |
 | `billing.py` | MaintenanceCharge, OneOffPayment, InstalmentPayment, PaymentProcessor (simulated) and Receipt |
 | `system.py` | AllotmentSystem: stores the data and applies the business rules |
@@ -49,7 +64,7 @@ python -m unittest -v
 
 ## Libraries used
 
-Only the libraries allowed by the brief are used: `enum` and `unittest` (including `unittest.mock`).
+Only the libraries allowed by the brief are used: `tkinter`, `enum` and `unittest` (including `unittest.mock`).
 Dates are stored as text in the form `YYYY-MM-DD` and checked by `validation.check_date()`,
 because `datetime` is not on the brief's list of allowed libraries.
 
@@ -101,3 +116,4 @@ Announcements are shown newest first. Removing a site also removes its announcem
 - [x] Day 2 – Plot allocation and allocation rules
 - [x] Day 3 – Maintenance charges, payments and receipts
 - [x] Day 4 – Reports, announcements and final testing
+- [x] Day 5 – Simple Tkinter window (GUI) using the same AllotmentSystem, plus GUI tests

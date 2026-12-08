@@ -12,7 +12,7 @@ def load_sample_data(system):
     oakfield = system.add_site("Oakfield Allotments", "Twickenham", "Large site next to the park",
                                "Saqlain Abbas", "07700 900111", "saqlain.abbas@greenroots.org")
     riverside = system.add_site("Riverside Gardens", "Richmond", "Small site by the river",
-                                "Bilal Ahmed", "07700 900222", "bilal.ahmed@greenroots.org")
+                                "Saqlain Abbas", "07700 900111", "saqlain.abbas@greenroots.org")
 
     system.add_facility(oakfield.site_id, "Tool shed")
     system.add_facility(oakfield.site_id, "Water tap")
@@ -48,10 +48,13 @@ def load_sample_data(system):
     # Day 4: announcements
     system.add_announcement(oakfield.site_id, "Water supply off for repairs",
                             "The water tap will be turned off on 20 and 21 November while "
-                            "the pipe is repaired.", "2026-11-15", AnnouncementType.FACILITY_CLOSURE)
+                            "the pipe is repaired. - Saqlain Abbas, Site Manager",
+                            "2026-11-15", AnnouncementType.FACILITY_CLOSURE)
     system.add_announcement(oakfield.site_id, "Winter clean-up day",
                             "Join us on Saturday 12 December at 10am to tidy the paths "
-                            "and the compost area.", "2026-12-01", AnnouncementType.EVENT)
+                            "and the compost area. - Saqlain Abbas, Site Manager",
+                            "2026-12-01", AnnouncementType.EVENT)
     system.add_announcement(riverside.site_id, "Hedge trimming",
                             "The hedge along the river path will be trimmed next week. "
-                            "Please keep the path clear.", "2026-11-28", AnnouncementType.MAINTENANCE)
+                            "Please keep the path clear. - Saqlain Abbas, Site Manager",
+                            "2026-11-28", AnnouncementType.MAINTENANCE)
